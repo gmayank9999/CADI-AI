@@ -100,9 +100,32 @@ def _find_source_dir(raw_dir: Path, split: str, data_type: str) -> Path | None:
     return None
 
 
+def _extract_zips(raw_dir: Path) -> None:
+    """Extract any zip files found in raw_dir/Data/."""
+    import zipfile
+
+    data_subdir = raw_dir / "Data"
+    if not data_subdir.exists():
+        return
+    for zf_path in data_subdir.glob("*.zip"):
+        split_name = zf_path.stem  # train, val, test
+        extract_to = data_subdir / split_name
+        if extract_to.exists() and any(extract_to.iterdir()):
+            logger.info(f"  {split_name}.zip already extracted, skipping")
+            continue
+        logger.info(f"  Extracting {zf_path.name} -> {extract_to}")
+        extract_to.mkdir(parents=True, exist_ok=True)
+        with zipfile.ZipFile(zf_path, "r") as zf:
+            zf.extractall(extract_to)
+        logger.info(f"  {split_name}.zip extracted")
+
+
 def prepare_dataset(raw_dir: Path) -> None:
     """Restructure raw download into a clean YOLO directory layout."""
     logger.info("Preparing dataset structure ...")
+
+    # Extract zips first (HuggingFace downloads come as zip files)
+    _extract_zips(raw_dir)
 
     for split in ("train", "val", "test"):
         for dt in ("images", "labels"):
