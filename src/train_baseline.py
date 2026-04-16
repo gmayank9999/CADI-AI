@@ -14,6 +14,31 @@ from datetime import datetime
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
+
+class TeeStream:
+    """Duplicate writes to both the original stream and a log file."""
+    def __init__(self, original, log_file):
+        self.original = original
+        self.log_file = log_file
+
+    def write(self, data):
+        self.original.write(data)
+        self.original.flush()
+        if data.strip():  # only log non-empty lines
+            self.log_file.write(data)
+            self.log_file.flush()
+
+    def flush(self):
+        self.original.flush()
+        self.log_file.flush()
+
+    def fileno(self):
+        return self.original.fileno()
+
+    def isatty(self):
+        return False
+
+
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s | %(levelname)s | %(message)s",
@@ -43,10 +68,17 @@ def main():
     log_dir = PROJECT_ROOT / "logs"
     log_dir.mkdir(parents=True, exist_ok=True)
 
-    # Add file handler for this run
-    fh = logging.FileHandler(log_dir / f"{run_name}.log", mode="w")
+    log_path = log_dir / f"{run_name}.log"
+
+    # Add file handler for Python logging
+    fh = logging.FileHandler(log_path, mode="w")
     fh.setFormatter(logging.Formatter("%(asctime)s | %(levelname)s | %(message)s"))
     logging.getLogger().addHandler(fh)
+
+    # Redirect ALL stdout/stderr to log file (captures Ultralytics tqdm/rich output)
+    log_file_handle = open(log_path, "a", encoding="utf-8")
+    sys.stdout = TeeStream(sys.__stdout__, log_file_handle)
+    sys.stderr = TeeStream(sys.__stderr__, log_file_handle)
 
     logger.info("=" * 60)
     logger.info("  Baseline YOLOv8s Training on CADI-AI")
@@ -108,6 +140,11 @@ def main():
     logger.info("Test evaluation complete!")
     logger.info(f"  mAP50:     {test_results.box.map50:.4f}")
     logger.info(f"  mAP50-95:  {test_results.box.map:.4f}")
+
+    # Restore stdout/stderr
+    sys.stdout = sys.__stdout__
+    sys.stderr = sys.__stderr__
+    log_file_handle.close()
 
 
 if __name__ == "__main__":
