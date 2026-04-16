@@ -1,0 +1,9 @@
+path: C:\Users\Dr-Prashantkumar\Desktop\Mayank\DL_Assignment\data
+train: train/images
+val: val/images
+test: test/images
+nc: 3
+names:
+- abiotic
+- insect
+- disease
