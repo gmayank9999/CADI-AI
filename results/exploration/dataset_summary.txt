@@ -1,0 +1,65 @@
+============================================================
+  CADI-AI Dataset Exploration Summary
+============================================================
+
+Images per split:
+  train: 3788
+    val: 710
+   test: 238
+
+Annotation instances per class (all splits):
+     abiotic: 1618
+      insect: 13960
+     disease: 7032
+       TOTAL: 22610
+
+Per-split class breakdown:
+
+  TRAIN:
+       abiotic: 1285
+        insect: 11370
+       disease: 5626
+
+  VAL:
+       abiotic: 254
+        insect: 1899
+       disease: 1085
+
+  TEST:
+       abiotic: 79
+        insect: 691
+       disease: 321
+
+Bounding-box statistics (normalised):
+
+  Area:
+    Mean: 0.0158
+    Std:  0.0409
+    Min:  0.0000
+    Max:  0.7475
+
+  Width:
+    Mean: 0.0877
+    Std:  0.0721
+    Min:  0.0000
+    Max:  0.9900
+
+  Height:
+    Mean: 0.1160
+    Std:  0.1033
+    Min:  0.0000
+    Max:  1.0000
+
+  Aspect Ratio:
+    Mean: 0.9354
+    Std:  10.3211
+    Min:  0.0000
+    Max:  1300.0000
+
+Annotations per image:
+  Mean: 4.77
+  Std:  4.28
+  Min:  1
+  Max:  49
+
+Class imbalance ratio (max / min): 8.63x
