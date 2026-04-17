@@ -235,6 +235,10 @@ class C2fCBAM(nn.Module):
         self.c2f = c2f_module
         out_channels = c2f_module.cv2.conv.out_channels
         self.cbam = CBAM(out_channels)
+        # Copy YOLOv8 routing attributes
+        self.i = getattr(c2f_module, 'i', None)
+        self.f = getattr(c2f_module, 'f', -1)
+        self.type = type(self).__name__
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         return self.cbam(self.c2f(x))
@@ -252,6 +256,10 @@ class SPPFWithSE(nn.Module):
         self.sppf = sppf_module
         out_channels = sppf_module.cv2.conv.out_channels
         self.se = SEBlock(out_channels)
+        # Copy YOLOv8 routing attributes
+        self.i = getattr(sppf_module, 'i', None)
+        self.f = getattr(sppf_module, 'f', -1)
+        self.type = type(self).__name__
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         return self.se(self.sppf(x))
@@ -271,6 +279,10 @@ class C2fTransformer(nn.Module):
         self.transformer = TransformerFusionBlock(
             out_channels, num_heads=num_heads, sr_ratio=sr_ratio
         )
+        # Copy YOLOv8 routing attributes
+        self.i = getattr(c2f_module, 'i', None)
+        self.f = getattr(c2f_module, 'f', -1)
+        self.type = type(self).__name__
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         return self.transformer(self.c2f(x))
@@ -324,17 +336,20 @@ def apply_cropguard_modifications(model):
     logger.info(f"Head C2f indices: {head_c2f_indices}")
     logger.info(f"SPPF index: {sppf_index}")
 
+    # Determine target device from existing model parameters
+    device = next(det_model.parameters()).device
+
     # 1. CBAM on backbone C2f (skip first C2f at P2, apply to P3/P4/P5)
     cbam_targets = backbone_c2f_indices[1:] if len(backbone_c2f_indices) > 1 else backbone_c2f_indices
     for idx in cbam_targets:
         original = layers[idx]
-        layers[idx] = C2fCBAM(original)
+        layers[idx] = C2fCBAM(original).to(device)
         logger.info(f"  Layer {idx}: C2f -> C2fCBAM (channels={original.cv2.conv.out_channels})")
 
     # 2. SE block after SPPF
     if sppf_index is not None:
         original = layers[sppf_index]
-        layers[sppf_index] = SPPFWithSE(original)
+        layers[sppf_index] = SPPFWithSE(original).to(device)
         logger.info(f"  Layer {sppf_index}: SPPF -> SPPFWithSE")
 
     # 3. Transformer fusion on head C2f blocks
@@ -343,7 +358,7 @@ def apply_cropguard_modifications(model):
         ch = original.cv2.conv.out_channels
         # Use larger sr_ratio for larger feature maps (lower resolution needs less reduction)
         sr = 2 if ch <= 256 else 1
-        layers[idx] = C2fTransformer(original, num_heads=4, sr_ratio=sr)
+        layers[idx] = C2fTransformer(original, num_heads=4, sr_ratio=sr).to(device)
         logger.info(f"  Layer {idx}: C2f -> C2fTransformer (channels={ch}, sr_ratio={sr})")
 
     # Count new parameters

@@ -5,7 +5,7 @@ Architecture modifications over YOLOv8s:
   1. CBAM Attention on backbone C2f blocks (P3, P4, P5)
   2. SE-enhanced SPPF (bottleneck channel recalibration)
   3. Transformer Fusion on detection head C2f blocks
-  4. Focal Loss (gamma=2.0) for class imbalance handling
+  4. Higher cls loss weight (1.0 vs 0.5) for class imbalance
 
 Usage:
     python src/train_modified.py [--epochs 100] [--batch 32] [--imgsz 640]
@@ -99,20 +99,47 @@ def main():
     logger.info(f"Batch:      {args.batch}")
     logger.info(f"Image sz:   {args.imgsz}")
     logger.info(f"Device:     cuda:{args.device}")
-    logger.info(f"Focal Loss: gamma=2.0 (class imbalance)")
+    logger.info(f"cls weight: 1.0 (2x default, for class imbalance)")
     logger.info(f"Run name:   {run_name}")
 
     # ---- Build CropGuard-YOLO ----
     logger.info("Loading pretrained YOLOv8s ...")
     model = YOLO("yolov8s.pt")
 
-    logger.info("Applying CropGuard modifications ...")
-    apply_cropguard_modifications(model)
+    # Register callback to apply modifications AFTER the trainer sets up the model
+    # and REBUILD the optimizer to include new parameters.
+    # (Ultralytics model.train() recreates the model from YAML, so we must hook in later)
+    def on_pretrain_routine_end(trainer):
+        import types
+        logger.info("Applying CropGuard modifications via trainer callback ...")
 
-    # Log parameter count
-    total = sum(p.numel() for p in model.model.parameters())
-    trainable = sum(p.numel() for p in model.model.parameters() if p.requires_grad)
-    logger.info(f"Model params: {total:,} total, {trainable:,} trainable")
+        # apply_cropguard_modifications expects model.model = DetectionModel
+        # trainer.model IS the DetectionModel, so wrap it
+        wrapper = types.SimpleNamespace(model=trainer.model)
+        apply_cropguard_modifications(wrapper)
+
+        total = sum(p.numel() for p in trainer.model.parameters())
+        trainable = sum(p.numel() for p in trainer.model.parameters() if p.requires_grad)
+        logger.info(f"Model params after mods: {total:,} total, {trainable:,} trainable")
+
+        # Rebuild optimizer to include the new CBAM/SE/Transformer parameters
+        trainer.optimizer = trainer.build_optimizer(
+            model=trainer.model,
+            name=trainer.args.optimizer,
+            lr=trainer.args.lr0,
+            momentum=trainer.args.momentum,
+            decay=trainer.args.weight_decay,
+        )
+        # Rebuild LR scheduler (also sets initial_lr in param groups)
+        trainer._setup_scheduler()
+        logger.info(f"Optimizer rebuilt with {len(trainer.optimizer.param_groups)} param groups")
+
+        # Reinitialize EMA with the modified model (state dict keys changed)
+        from ultralytics.utils.torch_utils import ModelEMA
+        trainer.ema = ModelEMA(trainer.model)
+        logger.info("EMA reinitialized for modified model")
+
+    model.add_callback("on_pretrain_routine_end", on_pretrain_routine_end)
 
     # ---- Train ----
     results = model.train(
@@ -137,7 +164,6 @@ def main():
         box=7.5,
         cls=1.0,                        # higher cls loss weight (default 0.5)
         dfl=1.5,
-        fl_gamma=2.0,                   # focal loss for class imbalance
         plots=True,
         device=args.device,
         workers=args.workers,
