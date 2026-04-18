@@ -30,8 +30,8 @@ This project implements a **modified YOLO-based object detection architecture** 
    - Efficient multi-head self-attention with spatial reduction
    - Captures long-range dependencies critical for varying-scale disease patterns
 
-4. **Focal Loss for Class Imbalance**
-   - `fl_gamma=2.0` to handle severe class imbalance (insect class is 8.6x underrepresented vs abiotic)
+4. **Increased Classification Loss Weight**
+   - `cls=1.0` (2x default) to handle severe class imbalance (insect class is 8.6x underrepresented vs abiotic)
 
 ### Architecture Diagram
 
@@ -137,11 +137,50 @@ python src/compare.py
 | PR Curve | Precision-Recall curve per class |
 | IoU | Intersection over Union distribution |
 
+## Results
+
+### Overall Comparison (Test Set)
+
+| Metric | Baseline (YOLOv8s) | CropGuard-YOLO | Change |
+|---|---|---|---|
+| mAP@0.5 | 0.5337 | 0.5603 | **+5.0%** |
+| mAP@0.5:0.95 | 0.2125 | 0.2269 | **+6.8%** |
+| Precision | 0.5807 | 0.6332 | **+9.0%** |
+| Recall | 0.5271 | 0.5584 | **+5.9%** |
+| F1-Score | 0.5524 | 0.5914 | **+7.1%** |
+
+### Per-Class F1 Scores (Test Set)
+
+| Class | Baseline | CropGuard-YOLO | Change |
+|---|---|---|---|
+| abiotic | 0.6050 | 0.6729 | **+11.2%** |
+| insect | 0.5317 | 0.5254 | -1.2% |
+| disease | 0.5206 | 0.5760 | **+10.7%** |
+
+### Training Details
+
+| | Baseline | CropGuard-YOLO |
+|---|---|---|
+| Parameters | 11.1M | 14.5M |
+| GFLOPs | 28.4 | 34.3 |
+| Epochs Trained | 72/100 | 75/100 |
+| Best Val mAP50 | 0.5751 (ep 69) | 0.5725 (ep 55) |
+| Early Stopped | Yes (patience=20) | Yes (patience=20) |
+
+### Key Findings
+
+- CropGuard-YOLO improves **overall mAP50 by +5%** and **F1 by +7.1%** over vanilla YOLOv8s
+- Largest gains on **abiotic** (+11.2% F1) and **disease** (+10.7% F1) classes
+- CBAM attention helps the model focus on disease-affected regions in drone imagery
+- Transformer fusion captures long-range spatial dependencies across detection scales
+- Slight trade-off on the minority **insect** class (-1.2% F1), likely due to its small representation (1,618 vs 13,960 instances)
+
 ## Hardware
 
 - **GPU**: NVIDIA RTX A6000 (48 GB VRAM)
 - **CUDA**: 12.8
+- **Python**: 3.13.11 | **PyTorch**: 2.7.1+cu118 | **Ultralytics**: 8.4.38
 
 ## License
 
-This project is for academic purposes (CSE4007 assignment).
+This project is for academic purposes (CSE4007 Deep Learning Assignment 2025-26).
